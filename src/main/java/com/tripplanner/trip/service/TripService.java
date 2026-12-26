@@ -12,12 +12,15 @@ import com.tripplanner.flight.domain.FlightLeg;
 import com.tripplanner.flight.domain.FlightNumber;
 import com.tripplanner.flight.service.FlightService;
 import com.tripplanner.flight.service.FlightService.FlightLookup;
+import com.tripplanner.lodging.service.LodgingService;
+import com.tripplanner.lodging.service.LodgingService.ResolvedLodging;
 import com.tripplanner.trip.api.CreateTripRequest;
 import com.tripplanner.trip.api.CreateTripResponse;
 import com.tripplanner.trip.api.ManualOverride;
 import com.tripplanner.trip.api.TripDetailResponse;
 import com.tripplanner.trip.api.TripSummaryResponse;
 import com.tripplanner.trip.domain.FlightDirection;
+import com.tripplanner.trip.domain.Lodging;
 import com.tripplanner.trip.domain.Trip;
 import com.tripplanner.trip.domain.TripFlight;
 import com.tripplanner.trip.repository.TripRepository;
@@ -60,23 +63,26 @@ public class TripService {
     private final AirportRepository airportRepository;
     private final FlightService flightService;
     private final OwnerTokenService ownerTokenService;
+    private final LodgingService lodgingService;
     private final Clock clock;
 
     public TripService(TripRepository tripRepository, CatalogService catalogService, AreaRepository areaRepository,
             AirportRepository airportRepository, FlightService flightService, OwnerTokenService ownerTokenService,
-            Clock clock) {
+            LodgingService lodgingService, Clock clock) {
         this.tripRepository = tripRepository;
         this.catalogService = catalogService;
         this.areaRepository = areaRepository;
         this.airportRepository = airportRepository;
         this.flightService = flightService;
         this.ownerTokenService = ownerTokenService;
+        this.lodgingService = lodgingService;
         this.clock = clock;
     }
 
     /**
      * @throws BusinessException INVALID_FLIGHT_NO, INVALID_DATE_RANGE, CITY_NOT_FOUND, VALIDATION_FAILED(도시 밖 지역),
-     *                           CITY_AIRPORT_MISMATCH, FLIGHT_NOT_FOUND, FLIGHT_PROVIDER_UNAVAILABLE
+     *                           CITY_AIRPORT_MISMATCH, FLIGHT_NOT_FOUND, FLIGHT_PROVIDER_UNAVAILABLE,
+     *                           LODGING_NOT_FOUND, LODGING_PROVIDER_UNAVAILABLE, VALIDATION_FAILED(도시 밖 숙소)
      */
     public CreateTripResponse create(CreateTripRequest request) {
         FlightNumber outboundNo = FlightNumber.of(request.outboundFlightNo());
@@ -86,10 +92,8 @@ public class TripService {
         validateDateRange(startDate, endDate);
 
         City city = catalogService.getActiveCity(request.cityCode());
-        Area area = areaRepository.findById(request.areaId())
-                .filter(a -> a.getCity().getId().equals(city.getId()))
-                .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED,
-                        "선택한 도시(" + city.getNameKo() + ")의 숙소 지역이 아닙니다."));
+        // 숙소가 있으면 숙소에서 가장 가까운 지역을 쓰므로 areaId는 무시한다. 숙소 확인(외부 호출)은 항공편 검증 뒤에 한다.
+        Area selectedArea = request.hasLodging() ? null : selectedArea(request.areaId(), city);
         Map<String, Airport> airports = airportsByIata(city);
 
         Instant now = clock.instant();
@@ -102,12 +106,28 @@ public class TripService {
                 : lookupReturn(returnNo, endDate, city, airports);
         validateFlightOrder(outbound, returnFlight, airports);
 
+        ResolvedLodging lodging = request.hasLodging() ? lodgingService.resolve(city, request.lodgingPlaceId()) : null;
+        Area area = lodging == null ? selectedArea : lodging.area();
+
         String ownerToken = ownerTokenService.issue();
         Trip trip = new Trip(ownerTokenService.hash(ownerToken), city, area, startDate, endDate, now);
+        if (lodging != null) {
+            trip.assignLodging(lodging.lodging());
+        }
         trip.addFlight(outbound);
         trip.addFlight(returnFlight);
         tripRepository.save(trip);
         return new CreateTripResponse(trip.getId().toString(), ownerToken);
+    }
+
+    private Area selectedArea(Long areaId, City city) {
+        if (areaId == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "숙소 또는 숙소 지역 중 하나를 선택해 주세요.");
+        }
+        return areaRepository.findById(areaId)
+                .filter(a -> a.getCity().getId().equals(city.getId()))
+                .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED,
+                        "선택한 도시(" + city.getNameKo() + ")의 숙소 지역이 아닙니다."));
     }
 
     /** 헤더 값은 콤마로 구분한 토큰 목록. 빈 항목은 무시하고, 모르는 토큰은 결과에서 빠질 뿐이다. */
@@ -150,6 +170,7 @@ public class TripService {
                 new TripDetailResponse.CityInfo(city.getCode(), city.getNameKo(), city.getTimezone()),
                 new TripDetailResponse.AreaInfo(area.getId(), area.getNameKo(), area.getLat().doubleValue(),
                         area.getLng().doubleValue()),
+                lodgingInfo(trip.getLodging()),
                 trip.getStartDate(),
                 trip.getEndDate(),
                 new TripDetailResponse.Outbound(outbound.getFlightNo(), outbound.getArrAirportIata(),
@@ -297,6 +318,15 @@ public class TripService {
                 "선택한 여행 도시(" + city.getNameKo() + ")와 " + role + " 공항(" + iata + ")이 다릅니다.");
     }
 
+    private TripDetailResponse.LodgingInfo lodgingInfo(Lodging lodging) {
+        if (lodging == null) {
+            return null;
+        }
+        return new TripDetailResponse.LodgingInfo(lodging.getName(), lodging.getAddress(),
+                lodging.getLat().doubleValue(), lodging.getLng().doubleValue(), lodging.getWalkMin(),
+                lodging.getDriveMin(), lodging.isEstimated(), lodgingService.isFarFromArea(lodging));
+    }
+
     private static OffsetDateTime local(Instant instant, ZoneId zone) {
         return instant.atZone(zone).toOffsetDateTime();
     }
@@ -306,6 +336,7 @@ public class TripService {
                 trip.getId().toString(),
                 new TripSummaryResponse.CityRef(trip.getCity().getCode(), trip.getCity().getNameKo()),
                 new TripSummaryResponse.AreaRef(trip.getArea().getId(), trip.getArea().getNameKo()),
+                trip.getLodging() == null ? null : trip.getLodging().getName(),
                 trip.getStartDate(),
                 trip.getEndDate(),
                 trip.flight(FlightDirection.OUTBOUND).getFlightNo(),

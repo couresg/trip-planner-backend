@@ -30,6 +30,7 @@ import com.tripplanner.transfer.repository.TransportRouteRepository;
 import com.tripplanner.flight.domain.FlightLeg;
 import com.tripplanner.flight.domain.FlightPoint;
 import com.tripplanner.trip.domain.FlightDirection;
+import com.tripplanner.trip.domain.Lodging;
 import com.tripplanner.trip.domain.Trip;
 import com.tripplanner.trip.domain.TripFlight;
 import com.tripplanner.trip.service.TripService;
@@ -355,6 +356,38 @@ class ArrivalTransferServiceTest {
 
     // ===== helpers =====
 
+    @Test
+    @DisplayName("숙소가 있으면 대중교통은 숙소 도보를 하차 후 도보에, 택시는 숙소 차량 시간을 승차 시간에 더해 숙소 도착을 계산한다")
+    void lodgingLegIsAddedToAreaRoutes() {
+        seedNambaRoutes();
+        arriveAt(at(5, 14, 0)).assignLodging(new Lodging("p1", "호텔", "주소", 34.67, 135.50, 8, 4, false));
+
+        ArrivalTransferResponse response = service.arrival(TRIP_ID, TOKEN, 60, FlightCheckResult.BEFORE_WINDOW);
+
+        Option rapit = response.options().getFirst();
+        assertThat(rapit.durationMin()).isEqualTo(38);
+        assertThat(rapit.walkAfterMin()).isEqualTo(5 + 8);
+        assertThat(rapit.lodgingLegMin()).isEqualTo(8);
+        // 15:05 출발 + 승차 38 + 역 도보 5 + 숙소 도보 8 = 15:56
+        assertThat(rapit.departures()).filteredOn(Departure::recommended)
+                .containsExactly(departure(at(5, 15, 5), 51, DepartureStatus.AVAILABLE, true));
+        Option taxi = response.options().getLast();
+        assertThat(taxi.durationMin()).isEqualTo(50 + 4);
+        assertThat(taxi.walkAfterMin()).isZero();
+        assertThat(taxi.lodgingLegMin()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("숙소가 없으면 숙소 구간은 0이다")
+    void noLodgingLegWithoutLodging() {
+        seedNambaRoutes();
+        arriveAt(at(5, 14, 0));
+
+        ArrivalTransferResponse response = service.arrival(TRIP_ID, TOKEN, 60, FlightCheckResult.BEFORE_WINDOW);
+
+        assertThat(response.options()).extracting(Option::lodgingLegMin).containsOnly(0);
+    }
+
     private void seedNambaRoutes() {
         routes.add(route(101, TransportMode.RAIL, "난카이 라피트", 38, 5, 1490, 1490,
                 Schedule.timetable(Map.of(
@@ -366,10 +399,11 @@ class ArrivalTransferServiceTest {
     }
 
     /** 수동 입력 가는 편 (도착 KIX). 도착 현지 날짜가 다음 날이어도 시작일은 START. */
-    private void arriveAt(ZonedDateTime arrival) {
+    private Trip arriveAt(ZonedDateTime arrival) {
         Trip trip = new Trip("hash", osaka, namba, START, START.plusDays(3), CLOCK.instant());
         trip.addFlight(TripFlight.manualOutbound("KE723", START, "KIX", arrival.toInstant(), CLOCK.instant()));
         given(tripService.findOwned(TRIP_ID, TOKEN)).willReturn(trip);
+        return trip;
     }
 
     private static TransportRoute route(long id, TransportMode mode, String name, int durationMin, int walkMin,

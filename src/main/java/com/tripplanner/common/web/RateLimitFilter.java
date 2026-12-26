@@ -45,6 +45,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final Duration PERIOD = Duration.ofMinutes(1);
     /** 장소 추천은 지금은 Mock이지만 다음 단계 LLM 호출에 비용이 들어 external로 센다. */
     private static final Pattern RECOMMENDATION_PATH = Pattern.compile("/api/v1/trips/[^/]+/recommendations/places");
+    /** 숙소 검색은 Google Places(유료)를 부른다. */
+    private static final Pattern LODGING_SEARCH_PATH = Pattern.compile("/api/v1/cities/[^/]+/lodgings");
 
     private final RateLimitProperties properties;
     private final HandlerExceptionResolver exceptionResolver;
@@ -152,7 +154,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String method = request.getMethod();
         // Spring MVC는 HEAD를 @GetMapping으로 처리하므로 GET과 같이 센다.
         boolean get = "GET".equals(method) || "HEAD".equals(method);
-        return (get && (path.equals("/api/v1/flights/lookup") || RECOMMENDATION_PATH.matcher(path).matches()))
+        return (get && (path.equals("/api/v1/flights/lookup") || RECOMMENDATION_PATH.matcher(path).matches()
+                || LODGING_SEARCH_PATH.matcher(path).matches()))
                 || ("POST".equals(method) && path.equals("/api/v1/trips"));
     }
 

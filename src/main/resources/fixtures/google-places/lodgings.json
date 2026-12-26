@@ -1,0 +1,25 @@
+{
+  "_comment": "external.google.mock=true일 때 쓰는 숙소 목업 (Places API(New) Text Search 응답 형식). 실제 숙소가 아니다. 이름에 '목업'을 붙였고 좌표는 각 지역 대표 좌표 근처로 정했다.",
+  "places": [
+    { "id": "mock-osa-namba", "displayName": { "text": "목업 호텔 난바", "languageCode": "ko" },
+      "formattedAddress": "일본 오사카부 오사카시 주오구 (목업 주소)", "location": { "latitude": 34.670300, "longitude": 135.501700 } },
+    { "id": "mock-osa-umeda", "displayName": { "text": "목업 호텔 우메다", "languageCode": "ko" },
+      "formattedAddress": "일본 오사카부 오사카시 기타구 (목업 주소)", "location": { "latitude": 34.704900, "longitude": 135.493700 } },
+    { "id": "mock-osa-shinosaka", "displayName": { "text": "목업 호텔 신오사카", "languageCode": "ko" },
+      "formattedAddress": "일본 오사카부 오사카시 요도가와구 (목업 주소)", "location": { "latitude": 34.735000, "longitude": 135.499000 } },
+    { "id": "mock-osa-tennoji", "displayName": { "text": "목업 호텔 텐노지", "languageCode": "ko" },
+      "formattedAddress": "일본 오사카부 오사카시 아베노구 (목업 주소)", "location": { "latitude": 34.645000, "longitude": 135.515000 } },
+    { "id": "mock-osa-bay", "displayName": { "text": "목업 호텔 오사카 베이", "languageCode": "ko" },
+      "formattedAddress": "일본 오사카부 오사카시 고노하나구 (목업 주소)", "location": { "latitude": 34.656000, "longitude": 135.432000 } },
+    { "id": "mock-ngo-station", "displayName": { "text": "목업 호텔 나고야", "languageCode": "ko" },
+      "formattedAddress": "일본 아이치현 나고야시 (목업 주소)", "location": { "latitude": 35.170900, "longitude": 136.881500 } },
+    { "id": "mock-tyo-shinjuku", "displayName": { "text": "목업 호텔 신주쿠", "languageCode": "ko" },
+      "formattedAddress": "일본 도쿄도 신주쿠구 (목업 주소)", "location": { "latitude": 35.693000, "longitude": 139.702000 } },
+    { "id": "mock-tyo-ginza", "displayName": { "text": "목업 호텔 긴자", "languageCode": "ko" },
+      "formattedAddress": "일본 도쿄도 주오구 (목업 주소)", "location": { "latitude": 35.671700, "longitude": 139.765000 } },
+    { "id": "mock-fuk-hakata", "displayName": { "text": "목업 호텔 하카타", "languageCode": "ko" },
+      "formattedAddress": "일본 후쿠오카현 후쿠오카시 하카타구 (목업 주소)", "location": { "latitude": 33.590500, "longitude": 130.419000 } },
+    { "id": "mock-fuk-tenjin", "displayName": { "text": "목업 호텔 텐진", "languageCode": "ko" },
+      "formattedAddress": "일본 후쿠오카현 후쿠오카시 주오구 (목업 주소)", "location": { "latitude": 33.590000, "longitude": 130.399000 } }
+  ]
+}

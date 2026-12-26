@@ -31,6 +31,7 @@ public record DepartureTransferResponse(
             String to,
             int durationMin,
             int walkBeforeMin,
+            int lodgingLegMin,
             Fare fare,
             String boardingTip,
             boolean is24h,

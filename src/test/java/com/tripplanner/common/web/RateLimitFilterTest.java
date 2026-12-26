@@ -131,6 +131,15 @@ class RateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("숙소 검색 GET은 external 한도를 소비하고, 지역 목록 같은 다른 도시 경로는 소비하지 않는다")
+    void lodgingSearchCountsAsExternal() throws Exception {
+        RateLimitFilter filter = filter(120, 1);
+        assertThat(call(filter, "GET", "/api/v1/cities/OSA/lodgings").getStatus()).isEqualTo(200);
+        assertThat(call(filter, "GET", "/api/v1/cities/OSA/areas").getStatus()).isEqualTo(200);
+        assertThat(call(filter, "GET", "/api/v1/cities/OSA/lodgings").getStatus()).isEqualTo(429);
+    }
+
+    @Test
     @DisplayName("IPv6는 /64 대역으로 묶고, IPv4와 IPv4-mapped IPv6는 같은 IPv4 키를 쓴다")
     void clientKey() throws Exception {
         assertThat(RateLimitFilter.clientKey("203.0.113.9")).isEqualTo("203.0.113.9");

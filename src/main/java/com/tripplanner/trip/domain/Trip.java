@@ -4,6 +4,7 @@ import com.tripplanner.catalog.domain.Area;
 import com.tripplanner.catalog.domain.City;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
@@ -47,6 +48,9 @@ public class Trip implements Persistable<UUID> {
     @JoinColumn(name = "area_id", nullable = false)
     private Area area;
 
+    @Embedded
+    private Lodging lodging;
+
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
@@ -77,6 +81,21 @@ public class Trip implements Persistable<UUID> {
         this.endDate = endDate;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    /** 생성 시에만 쓴다 (숙소 변경 API 없음). area는 숙소에서 가장 가까운 지역이어야 한다. */
+    public void assignLodging(Lodging lodging) {
+        this.lodging = lodging;
+    }
+
+    /** 숙소 구간 도보 분 (지역 대표 좌표 ↔ 숙소). 숙소가 없으면 0. */
+    public int lodgingWalkMin() {
+        return lodging == null ? 0 : lodging.getWalkMin();
+    }
+
+    /** 숙소 구간 차량 분. 숙소가 없으면 0. */
+    public int lodgingDriveMin() {
+        return lodging == null ? 0 : lodging.getDriveMin();
     }
 
     public void addFlight(TripFlight flight) {
@@ -126,6 +145,11 @@ public class Trip implements Persistable<UUID> {
 
     public Area getArea() {
         return area;
+    }
+
+    /** 숙소를 고르지 않은 여행이면 null */
+    public Lodging getLodging() {
+        return lodging;
     }
 
     public LocalDate getStartDate() {

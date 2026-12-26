@@ -80,15 +80,16 @@ public class ArrivalTransferService {
         ZonedDateTime windowEnd = base.plusMinutes(properties.arrivalWindowMin());
         ZonedDateTime readyAt = base.plusMinutes(immigrationMin);
 
+        LodgingLeg lodging = LodgingLeg.of(trip);
         List<RankedOption> ranked = new ArrayList<>();
         boolean anyTransitAvailable = false;
         for (TransportRoute route : routeRepository.findAllByAirportIdAndAreaIdAndDirectionAndActiveTrueOrderByIdAsc(
                 airport.getId(), trip.getArea().getId(), RouteDirection.AIRPORT_TO_AREA)) {
             if (route.getMode().isOnDemand()) {
-                ranked.add(onDemand(route));
+                ranked.add(onDemand(route, lodging));
                 continue;
             }
-            RankedOption option = transit(route, countryCode, base, windowEnd, readyAt);
+            RankedOption option = transit(route, lodging, countryCode, base, windowEnd, readyAt);
             anyTransitAvailable |= option.recommendedArrival() != null;
             ranked.add(option);
         }
@@ -107,10 +108,10 @@ public class ArrivalTransferService {
                         .toOffsetDateTime()), options);
     }
 
-    private RankedOption transit(TransportRoute route, String countryCode, ZonedDateTime windowStart,
-            ZonedDateTime windowEnd, ZonedDateTime readyAt) {
+    private RankedOption transit(TransportRoute route, LodgingLeg lodging, String countryCode,
+            ZonedDateTime windowStart, ZonedDateTime windowEnd, ZonedDateTime readyAt) {
         Schedule schedule = route.schedule();
-        int toAreaMin = route.getDurationMin() + route.getWalkMin();
+        int toAreaMin = lodging.durationMin(route) + lodging.walkMin(route);
         List<Departure> departures = new ArrayList<>();
         Instant recommendedArrival = null;
         for (ZonedDateTime dep : scheduleExpander.departures(countryCode, schedule, windowStart, windowEnd)) {
@@ -126,16 +127,17 @@ public class ArrivalTransferService {
         ZonedDateTime nextFirst = recommendedArrival == null
                 ? scheduleExpander.nextDepartureFrom(countryCode, schedule, readyAt).orElse(null)
                 : null;
-        return new RankedOption(option(route, departures, nextFirst), false, recommendedArrival);
+        return new RankedOption(option(route, lodging, departures, nextFirst), false, recommendedArrival);
     }
 
-    private static RankedOption onDemand(TransportRoute route) {
-        return new RankedOption(option(route, List.of(), null), true, null);
+    private static RankedOption onDemand(TransportRoute route, LodgingLeg lodging) {
+        return new RankedOption(option(route, lodging, List.of(), null), true, null);
     }
 
-    private static Option option(TransportRoute route, List<Departure> departures, ZonedDateTime nextFirst) {
+    private static Option option(TransportRoute route, LodgingLeg lodging, List<Departure> departures,
+            ZonedDateTime nextFirst) {
         return new Option(route.getId(), route.getMode(), route.getNameKo(), route.getBoardStop(),
-                route.getAlightStop(), route.getDurationMin(), route.getWalkMin(),
+                route.getAlightStop(), lodging.durationMin(route), lodging.walkMin(route), lodging.legMin(route),
                 Fare.of(route.getFareMin(), route.getFareMax(), route.getCurrency()), route.getBoardingTip(),
                 route.is24h(), departures, nextFirst == null ? null : nextFirst.toOffsetDateTime(),
                 route.getDataAsOf(), SEED_SOURCE, route.getNote());

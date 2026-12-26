@@ -25,7 +25,12 @@ external:
     connect-timeout: 3s
     read-timeout: 5s
   google:
+    # true(기본)면 숙소 검색은 fixture, 소요 시간은 직선거리 추정. 항공편 목업(external.mock)과 따로 끌 수 있다.
+    mock: ${GOOGLE_MOCK:${EXTERNAL_MOCK:true}}
+    # 서버 키: Places API(New)·Routes API만 허용하도록 API 제한을 건다 (브라우저용 지도 키와 분리)
     maps-api-key: ${GOOGLE_MAPS_API_KEY:}
+    connect-timeout: 3s
+    read-timeout: 5s
 
 springdoc:
   swagger-ui:
@@ -49,7 +54,13 @@ app:
     provider: mock
     cache-ttl: 1h
     cache-max-size: 1000
-  # IP(remoteAddr) 기준. external은 GET /flights/lookup·POST /trips·GET /trips/{id}/recommendations/places에 general과 함께 적용된다.
+  # 숙소 위치 (docs/PRD.md 숙소 위치 가정)
+  lodging:
+    max-distance-from-center-km: 60
+    far-walk-min: 25
+    search-cache-ttl: 1h
+    search-cache-max-size: 1000
+  # IP(remoteAddr) 기준. external은 GET /flights/lookup·GET /cities/{code}/lodgings·POST /trips·GET /trips/{id}/recommendations/places에 general과 함께 적용된다.
   rate-limit:
     enabled: true
     general-per-minute: 120

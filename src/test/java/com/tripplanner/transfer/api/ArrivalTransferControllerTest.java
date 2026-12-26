@@ -170,7 +170,7 @@ class ArrivalTransferControllerTest {
 
     private static ArrivalTransferResponse sampleResponse() {
         LocalDate asOf = LocalDate.of(2026, 10, 1);
-        Option rapit = new Option(101, TransportMode.RAIL, "난카이 라피트", "간사이공항역", "난바역", 38, 5,
+        Option rapit = new Option(101, TransportMode.RAIL, "난카이 라피트", "간사이공항역", "난바역", 38, 5, 0,
                 Fare.of(1490, 1490, "JPY"), "2층 연결통로 → 난카이선 개찰구", false,
                 List.of(
                         new Departure(time("2026-11-05T14:35:00+09:00"), time("2026-11-05T15:18:00+09:00"),
@@ -178,10 +178,10 @@ class ArrivalTransferControllerTest {
                         new Departure(time("2026-11-05T15:05:00+09:00"), time("2026-11-05T15:48:00+09:00"),
                                 DepartureStatus.AVAILABLE, true)),
                 null, asOf, "SEED", "추정");
-        Option ended = new Option(102, TransportMode.RAIL, "난카이 공항급행", "간사이공항역", "난바역", 45, 5,
+        Option ended = new Option(102, TransportMode.RAIL, "난카이 공항급행", "간사이공항역", "난바역", 45, 5, 0,
                 Fare.of(null, null, "JPY"), null, false, List.of(), time("2026-11-06T05:45:00+09:00"), asOf, "SEED",
                 null);
-        Option taxi = new Option(108, TransportMode.TAXI, "택시", "택시 승강장", "난바", 50, 0,
+        Option taxi = new Option(108, TransportMode.TAXI, "택시", "택시 승강장", "난바", 50, 0, 0,
                 Fare.of(17000, 20000, "JPY"), null, true, List.of(), null, asOf, "SEED", null);
         return new ArrivalTransferResponse(time("2026-11-05T13:52:00+09:00"), time("2026-11-05T13:52:00+09:00"),
                 time("2026-11-05T15:52:00+09:00"), time("2026-11-05T14:52:00+09:00"), "Asia/Tokyo", false,

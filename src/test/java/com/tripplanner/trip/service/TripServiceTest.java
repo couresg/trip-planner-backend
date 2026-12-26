@@ -28,6 +28,8 @@ import com.tripplanner.flight.domain.FlightLeg;
 import com.tripplanner.flight.domain.FlightPoint;
 import com.tripplanner.flight.repository.FlightCacheRepository;
 import com.tripplanner.flight.service.FlightService;
+import com.tripplanner.lodging.service.LodgingService;
+import com.tripplanner.lodging.service.LodgingService.ResolvedLodging;
 import com.tripplanner.trip.api.CreateTripRequest;
 import com.tripplanner.trip.api.CreateTripResponse;
 import com.tripplanner.trip.api.ManualOverride;
@@ -35,6 +37,7 @@ import com.tripplanner.trip.api.TripDetailResponse;
 import com.tripplanner.trip.api.TripSummaryResponse;
 import com.tripplanner.trip.domain.FlightDirection;
 import com.tripplanner.trip.domain.FlightSource;
+import com.tripplanner.trip.domain.Lodging;
 import com.tripplanner.trip.domain.Trip;
 import com.tripplanner.trip.domain.TripFlight;
 import com.tripplanner.trip.repository.TripRepository;
@@ -73,6 +76,7 @@ class TripServiceTest {
     private final CatalogService catalogService = mock(CatalogService.class);
     private final AreaRepository areaRepository = mock(AreaRepository.class);
     private final AirportRepository airportRepository = mock(AirportRepository.class);
+    private final LodgingService lodgingService = mock(LodgingService.class);
     private final OwnerTokenService ownerTokenService = new OwnerTokenService();
     private final List<String> lookups = new ArrayList<>();
     private FlightClient provider = FIXTURES;
@@ -106,10 +110,48 @@ class TripServiceTest {
         FlightService flightService = new FlightService(counting, mock(FlightCacheRepository.class),
                 JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC));
         service = new TripService(tripRepository, catalogService, areaRepository, airportRepository, flightService,
-                ownerTokenService, Clock.fixed(NOW, ZoneOffset.UTC));
+                ownerTokenService, lodgingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     // ===== 생성 =====
+
+    @Test
+    @DisplayName("숙소를 고르면 항공편 검증 뒤 숙소를 확정하고, areaId 대신 숙소에서 가장 가까운 지역과 숙소를 저장한다")
+    void createWithLodging() {
+        Area umeda = area(12L, "우메다", osaka);
+        Lodging lodging = new Lodging("p-umeda", "우메다 호텔", "주소", 34.70, 135.49, 6, 4, false);
+        given(lodgingService.resolve(osaka, "p-umeda")).willReturn(new ResolvedLodging(lodging, umeda));
+
+        service.create(new CreateTripRequest("KE723", "KE724", "OSA", 11L, "p-umeda", START, END, null));
+
+        Trip trip = savedTrip();
+        assertThat(trip.getArea()).isSameAs(umeda);
+        assertThat(trip.getLodging()).isSameAs(lodging);
+        assertThat(trip.lodgingWalkMin()).isEqualTo(6);
+        assertThat(trip.lodgingDriveMin()).isEqualTo(4);
+        assertThat(lookups).containsExactly("KE723@2026-11-05", "KE724@2026-11-08");
+    }
+
+    @Test
+    @DisplayName("항공편 검증에 실패하면 숙소를 확인(외부 호출)하지 않는다")
+    void lodgingNotResolvedWhenFlightFails() {
+        assertThatThrownBy(() -> service.create(
+                new CreateTripRequest("KE723", "KE724", "OSA", null, "p-umeda", START, START.minusDays(1), null)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_DATE_RANGE));
+        verifyNoInteractions(lodgingService);
+    }
+
+    @Test
+    @DisplayName("숙소 없이 지역만 고르면 숙소는 null이고 숙소 구간은 0분이다")
+    void createWithoutLodging() {
+        service.create(request("KE723", "KE724", null));
+
+        Trip trip = savedTrip();
+        assertThat(trip.getLodging()).isNull();
+        assertThat(trip.lodgingWalkMin()).isZero();
+        verifyNoInteractions(lodgingService);
+    }
 
     @Test
     @DisplayName("가는 편은 시작일, 오는 편은 종료일로 조회해 trip과 항공편 2건을 저장하고 토큰은 해시만 저장한다")
@@ -466,7 +508,7 @@ class TripServiceTest {
         List<TripSummaryResponse> trips = service.list(created.ownerToken());
 
         assertThat(trips).containsExactly(new TripSummaryResponse(created.tripId(),
-                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"),
+                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"), null,
                 START, END, "KE723", "KE724"));
     }
 

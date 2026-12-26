@@ -10,6 +10,7 @@ public record TripDetailResponse(
         String tripId,
         CityInfo city,
         AreaInfo area,
+        LodgingInfo lodging,
         LocalDate startDate,
         LocalDate endDate,
         Outbound outbound,
@@ -19,6 +20,11 @@ public record TripDetailResponse(
     }
 
     public record AreaInfo(Long id, String nameKo, double lat, double lng) {
+    }
+
+    /** 숙소를 고르지 않은 여행은 lodging 자체가 null. walkMin·driveMin은 area 대표 좌표 ↔ 숙소. */
+    public record LodgingInfo(String name, String address, double lat, double lng, int walkMin, int driveMin,
+            boolean estimated, boolean farFromArea) {
     }
 
     public record Outbound(String flightNo, String arrivalAirport, OffsetDateTime arrivalAt, FlightSource source,

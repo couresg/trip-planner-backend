@@ -30,6 +30,7 @@ import com.tripplanner.transfer.domain.TransportMode;
 import com.tripplanner.transfer.domain.TransportRoute;
 import com.tripplanner.transfer.repository.TransportRouteRepository;
 import com.tripplanner.trip.domain.FlightDirection;
+import com.tripplanner.trip.domain.Lodging;
 import com.tripplanner.trip.domain.Trip;
 import com.tripplanner.trip.domain.TripFlight;
 import com.tripplanner.trip.service.TripService;
@@ -564,6 +565,27 @@ class DepartureTransferServiceTest {
 
     // ===== helpers =====
 
+    @Test
+    @DisplayName("숙소가 있으면 숙소 출발은 숙소 도보만큼, 택시 출발 마감은 숙소 차량 시간만큼 앞당겨진다")
+    void lodgingLegMovesLeaveTimesEarlier() {
+        seedRoutes();
+        departAt(at(5, 18, 0)).assignLodging(new Lodging("p1", "호텔", "주소", 34.67, 135.50, 8, 4, false));
+
+        DepartureTransferResponse response = service.departure(TRIP_ID, TOKEN, 120, FlightCheckResult.BEFORE_WINDOW);
+
+        // 열차 LATEST 15:00 출발 - (역 도보 5 + 숙소 도보 8) - 승차 여유 10 = 14:37
+        assertThat(response.latestLeaveAt()).isEqualTo(offset(5, 14, 37));
+        Option rail = response.options().getFirst();
+        assertThat(rail.walkBeforeMin()).isEqualTo(5 + 8);
+        assertThat(rail.lodgingLegMin()).isEqualTo(8);
+        assertThat(rail.durationMin()).isEqualTo(40);
+        Option taxi = response.options().getLast();
+        assertThat(taxi.durationMin()).isEqualTo(50 + 4);
+        assertThat(taxi.lodgingLegMin()).isEqualTo(4);
+        // 마감 16:00 - (50 + 4) = 15:06
+        assertThat(taxi.leaveByAt()).isEqualTo(offset(5, 15, 6));
+    }
+
     private void seedRoutes() {
         routes.add(route(301, TransportMode.RAIL, "열차", 40, 5, 1490, 1490,
                 Schedule.timetable(Map.of(DayType.WEEKDAY, every30(9 * 60, 20 * 60)))));
@@ -583,15 +605,16 @@ class DepartureTransferServiceTest {
     }
 
     /** 수동 입력 오는 편 (출발 KIX). 가는 편은 사흘 전에 착륙했다. */
-    private void departAt(ZonedDateTime departure) {
-        departAt(departure, departure.minusDays(3));
+    private Trip departAt(ZonedDateTime departure) {
+        return departAt(departure, departure.minusDays(3));
     }
 
-    private void departAt(ZonedDateTime departure, ZonedDateTime landedAt) {
+    private Trip departAt(ZonedDateTime departure, ZonedDateTime landedAt) {
         LocalDate end = departure.toLocalDate();
         Trip trip = tripLandedAt(landedAt, end);
         trip.addFlight(TripFlight.manualReturn("KE724", end, "KIX", departure.toInstant(), CLOCK.instant()));
         given(tripService.findOwned(TRIP_ID, TOKEN)).willReturn(trip);
+        return trip;
     }
 
     /** 조회된 오는 편 (예정 + 변경 예상). */

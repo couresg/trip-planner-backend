@@ -160,7 +160,7 @@ class DepartureTransferControllerTest {
 
     private static DepartureTransferResponse sampleResponse() {
         LocalDate asOf = LocalDate.of(2026, 11, 3);
-        Option rapit = new Option(201, TransportMode.RAIL, "난카이 라피트", "난바역", "간사이공항역", 38, 5,
+        Option rapit = new Option(201, TransportMode.RAIL, "난카이 라피트", "난바역", "간사이공항역", 38, 5, 0,
                 Fare.of(1490, 1490, "JPY"), "난카이 난바역 3층", false,
                 List.of(
                         new Departure(time("2026-11-09T14:00:00+09:00"), time("2026-11-09T14:05:00+09:00"),
@@ -168,12 +168,12 @@ class DepartureTransferControllerTest {
                         new Departure(time("2026-11-09T14:30:00+09:00"), time("2026-11-09T14:35:00+09:00"),
                                 time("2026-11-09T15:13:00+09:00"), DepartureLabel.LATEST, false)),
                 null, asOf, "SEED", "공식 시간표 기준");
-        Option express = new Option(202, TransportMode.RAIL, "난카이 공항급행", "난바역", "간사이공항역", 45, 5,
+        Option express = new Option(202, TransportMode.RAIL, "난카이 공항급행", "난바역", "간사이공항역", 45, 5, 0,
                 Fare.of(970, 970, "JPY"), null, false,
                 List.of(new Departure(time("2026-11-09T11:55:00+09:00"), time("2026-11-09T12:00:00+09:00"),
                         time("2026-11-09T12:45:00+09:00"), null, true)),
                 null, asOf, "SEED", null);
-        Option taxi = new Option(208, TransportMode.TAXI, "택시", "난바", "간사이공항", 50, 0,
+        Option taxi = new Option(208, TransportMode.TAXI, "택시", "난바", "간사이공항", 50, 0, 0,
                 Fare.of(17000, 20000, "JPY"), null, true, List.of(), time("2026-11-09T14:40:00+09:00"), asOf, "SEED",
                 null);
         return new DepartureTransferResponse(time("2026-11-09T18:00:00+09:00"), time("2026-11-09T19:30:00+09:00"),

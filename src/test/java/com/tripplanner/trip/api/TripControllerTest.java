@@ -125,6 +125,43 @@ class TripControllerTest {
     }
 
     @Test
+    @DisplayName("숙소와 숙소 지역이 모두 없으면 areaOrLodging, 숙소 ID 형식이 틀리면 lodgingPlaceId 400 VALIDATION_FAILED")
+    void createWithoutAreaOrLodging() throws Exception {
+        mockMvc.perform(postTrip("""
+                        {"outboundFlightNo":"KE723","returnFlightNo":"KE724","cityCode":"OSA",
+                         "startDate":"2026-11-05","endDate":"2026-11-08"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.errors[0].field").value("areaOrLodging"));
+        mockMvc.perform(postTrip("""
+                        {"outboundFlightNo":"KE723","returnFlightNo":"KE724","cityCode":"OSA",
+                         "lodgingPlaceId":"../places/x","startDate":"2026-11-05","endDate":"2026-11-08"}
+                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("lodgingPlaceId"));
+
+        verifyNoInteractions(tripService);
+    }
+
+    @Test
+    @DisplayName("숙소 ID만 있어도 생성 요청을 서비스에 넘긴다")
+    void createWithLodgingOnly() throws Exception {
+        given(tripService.create(any())).willReturn(new CreateTripResponse(TRIP_ID, TOKEN));
+
+        mockMvc.perform(postTrip("""
+                        {"outboundFlightNo":"KE723","returnFlightNo":"KE724","cityCode":"OSA",
+                         "lodgingPlaceId":"ChIJ_abc-123","startDate":"2026-11-05","endDate":"2026-11-08"}
+                        """))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<CreateTripRequest> captor = ArgumentCaptor.forClass(CreateTripRequest.class);
+        verify(tripService).create(captor.capture());
+        assertThat(captor.getValue().lodgingPlaceId()).isEqualTo("ChIJ_abc-123");
+        assertThat(captor.getValue().areaId()).isNull();
+    }
+
+    @Test
     @DisplayName("필수 값 누락·도시 코드 형식 오류·날짜 형식 오류는 400 VALIDATION_FAILED")
     void createInvalidBody() throws Exception {
         mockMvc.perform(postTrip("""
@@ -172,7 +209,7 @@ class TripControllerTest {
     @DisplayName("목록은 X-Owner-Token 헤더 값을 그대로 서비스에 넘기고 배열을 반환한다")
     void list() throws Exception {
         given(tripService.list("a,b")).willReturn(List.of(new TripSummaryResponse(TRIP_ID,
-                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"),
+                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"), null,
                 LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 8), "KE723", "KE724")));
 
         mockMvc.perform(get("/api/v1/trips").header(TripController.OWNER_TOKEN_HEADER, "a,b"))
@@ -216,7 +253,7 @@ class TripControllerTest {
     void detail() throws Exception {
         given(tripService.get(TRIP_ID, TOKEN)).willReturn(new TripDetailResponse(TRIP_ID,
                 new TripDetailResponse.CityInfo("OSA", "오사카", "Asia/Tokyo"),
-                new TripDetailResponse.AreaInfo(11L, "난바", 34.6664, 135.5011),
+                new TripDetailResponse.AreaInfo(11L, "난바", 34.6664, 135.5011), null,
                 LocalDate.of(2026, 11, 5), LocalDate.of(2026, 11, 8),
                 new TripDetailResponse.Outbound("7C1302", "KIX", OffsetDateTime.parse("2026-11-06T00:20:00+09:00"),
                         FlightSource.AERODATABOX, "Expected"),

@@ -226,8 +226,14 @@ public class ItineraryService {
     }
 
     private static ItineraryItemResponse toResponse(ItineraryItem item) {
-        return new ItineraryItemResponse(item.getId(), item.getVisitDate(), item.getPosition(),
+
+
+        ItineraryItemResponse itineraryItemResponse = new ItineraryItemResponse(item.getId(), item.getVisitDate(), item.getPosition(),
                 formatTime(item.getPlannedTime()), memoOf(item), toPlace(item.getPlace()));
+
+
+
+        return itineraryItemResponse;
     }
 
     private static ItineraryResponse.Place toPlace(Place place) {

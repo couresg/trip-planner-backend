@@ -46,7 +46,8 @@ docker compose up -d mysql
 | `EXTERNAL_MOCK` | `true`면 항공편 목업(fixture) 사용 | `true` |
 | `AERODATABOX_API_KEY` | AeroDataBox 키 | 빈 값 |
 | `AERODATABOX_API_HOST` | AeroDataBox 호스트 | `aerodatabox.p.rapidapi.com` |
-| `GOOGLE_MAPS_API_KEY` | Google 서버 측 키 | 빈 값 |
+| `GOOGLE_MAPS_API_KEY` | Google 서버 키. Places API(New)·Routes API만 허용하도록 API 제한 (숙소 검색·소요 시간) | 빈 값 |
+| `GOOGLE_MOCK` | `false`면 Google을 실제 호출 (`external.google.mock`). 비우면 `EXTERNAL_MOCK`을 따른다 | `EXTERNAL_MOCK` 값 |
 
 실제 키는 코드와 `application.yml`에 넣지 않는다.
 
@@ -58,6 +59,7 @@ docker compose up -d mysql
 | `app.itinerary.*` | 일정 규칙 (`return-margin-min`, `max-items-per-day`) |
 | `app.recommend.*` | 장소 추천 (`provider`: `mock`만 구현, `cache-ttl` 1h, `cache-max-size` 1000) |
 | `app.cors.allowed-origins` | CORS 허용 origin (`local` 프로파일) |
+| `app.lodging.*` | 숙소 위치 (`max-distance-from-center-km` 60, `far-walk-min` 25, `search-cache-ttl` 1h, `search-cache-max-size` 1000) |
 | `app.request-log.enabled` | `true`면 `/api/` 요청 한 줄 로그 (`RequestLoggingFilter`, 기본 꺼짐, `local`에서 켬) |
 | `app.rate-limit.*` | 요청 횟수 제한 (아래) |
 
@@ -69,7 +71,7 @@ docker compose up -d mysql
 |---|---|---|
 | `enabled` | `true` | 전체 on/off |
 | `general-per-minute` | 120 | 모든 `/api/v1` 호출 |
-| `external-per-minute` | 20 | `GET /api/v1/flights/lookup`, `POST /api/v1/trips`, `GET /api/v1/trips/{tripId}/recommendations/places` (일반 한도도 함께 소모) |
+| `external-per-minute` | 20 | `GET /api/v1/flights/lookup`, `GET /api/v1/cities/{cityCode}/lodgings`, `POST /api/v1/trips`, `GET /api/v1/trips/{tripId}/recommendations/places` (일반 한도도 함께 소모) |
 | `cache-max-size` | 100000 | IP별 버킷을 보관하는 최대 개수 |
 
 초과 시 `429` + 코드 `RATE_LIMITED`(ProblemDetail) + `Retry-After`(초) 헤더. `X-Forwarded-For`는 신뢰하지 않고 `getRemoteAddr()`를 쓴다.
@@ -82,4 +84,4 @@ docker compose up -d mysql
 
 ## 구조
 
-`com.tripplanner` 아래 `common`, `catalog`, `flight`, `trip`, `transfer`, `place`, `itinerary`, `recommend` 패키지 (도메인 우선). 자세한 규칙은 `CLAUDE.md`.
+`com.tripplanner` 아래 `common`, `catalog`, `flight`, `lodging`, `trip`, `transfer`, `place`, `itinerary`, `recommend` 패키지 (도메인 우선). 자세한 규칙은 `CLAUDE.md`.

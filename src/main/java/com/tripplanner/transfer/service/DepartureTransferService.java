@@ -81,12 +81,13 @@ public class DepartureTransferService {
         ZonedDateTime windowStart = deadline.minusMinutes(properties.departureWindowMin());
         ZonedDateTime lookbackStart = deadline.minusMinutes(properties.departureLookbackMin());
 
+        LodgingLeg lodging = LodgingLeg.of(trip);
         List<RankedOption> ranked = new ArrayList<>();
         for (TransportRoute route : routeRepository.findAllByAirportIdAndAreaIdAndDirectionAndActiveTrueOrderByIdAsc(
                 airport.getId(), trip.getArea().getId(), RouteDirection.AREA_TO_AIRPORT)) {
             ranked.add(route.getMode().isOnDemand()
-                    ? onDemand(route, deadline, landedAt)
-                    : transit(route, countryCode, lookbackStart, windowStart, deadline, landedAt));
+                    ? onDemand(route, lodging, deadline, landedAt)
+                    : transit(route, lodging, countryCode, lookbackStart, windowStart, deadline, landedAt));
         }
         List<Option> options = ranked.stream()
                 .sorted(Comparator.comparing(RankedOption::onDemand)
@@ -122,58 +123,61 @@ public class DepartureTransferService {
                 : null;
     }
 
-    private RankedOption transit(TransportRoute route, String countryCode, ZonedDateTime lookbackStart,
-            ZonedDateTime windowStart, ZonedDateTime deadline, Instant landedAt) {
+    private RankedOption transit(TransportRoute route, LodgingLeg lodging, String countryCode,
+            ZonedDateTime lookbackStart, ZonedDateTime windowStart, ZonedDateTime deadline, Instant landedAt) {
         Schedule schedule = route.schedule();
         int rideMin = route.getDurationMin();
-        List<ZonedDateTime> inWindow = afterLanding(route, scheduleExpander.departures(countryCode, schedule,
+        List<ZonedDateTime> inWindow = afterLanding(route, lodging, scheduleExpander.departures(countryCode, schedule,
                 windowStart.minusMinutes(rideMin), deadline.minusMinutes(rideMin)), landedAt);
         List<Departure> departures = new ArrayList<>();
         if (inWindow.isEmpty()) {
             // 착륙 전 제외 전에도 window가 비었다면 도착이 windowStart와 같은 편은 없고, 제외로 비었다면 되돌아보기 편도 모두 착륙 전이다.
-            List<ZonedDateTime> earlier = afterLanding(route, scheduleExpander.departures(countryCode, schedule,
+            List<ZonedDateTime> earlier = afterLanding(route, lodging, scheduleExpander.departures(countryCode, schedule,
                     lookbackStart.minusMinutes(rideMin), windowStart.minusMinutes(rideMin)), landedAt);
             if (!earlier.isEmpty()) {
-                departures.add(departure(route, earlier.getLast(), DepartureLabel.LATEST, true));
+                departures.add(departure(route, lodging, earlier.getLast(), DepartureLabel.LATEST, true));
             }
         } else {
             int latest = inWindow.size() - 1;
             for (int i = 0; i <= latest; i++) {
                 DepartureLabel label = i == latest ? DepartureLabel.LATEST
                         : i == latest - 1 ? DepartureLabel.SAFER : null;
-                departures.add(departure(route, inWindow.get(i), label, false));
+                departures.add(departure(route, lodging, inWindow.get(i), label, false));
             }
         }
         OffsetDateTime latestLeaveAt = departures.isEmpty() ? null : departures.getLast().leaveAreaAt();
-        return new RankedOption(option(route, departures, null), false, latestLeaveAt);
+        return new RankedOption(option(route, lodging, departures, null), false, latestLeaveAt);
     }
 
-    private List<ZonedDateTime> afterLanding(TransportRoute route, List<ZonedDateTime> departures, Instant landedAt) {
+    private List<ZonedDateTime> afterLanding(TransportRoute route, LodgingLeg lodging, List<ZonedDateTime> departures,
+            Instant landedAt) {
         return departures.stream()
-                .filter(departAt -> !leaveAreaAt(route, departAt).toInstant().isBefore(landedAt))
+                .filter(departAt -> !leaveAreaAt(route, lodging, departAt).toInstant().isBefore(landedAt))
                 .toList();
     }
 
-    private ZonedDateTime leaveAreaAt(TransportRoute route, ZonedDateTime departAt) {
-        return departAt.minusMinutes(route.getWalkMin() + properties.boardingMarginMin());
+    private ZonedDateTime leaveAreaAt(TransportRoute route, LodgingLeg lodging, ZonedDateTime departAt) {
+        return departAt.minusMinutes(lodging.walkMin(route) + properties.boardingMarginMin());
     }
 
-    private Departure departure(TransportRoute route, ZonedDateTime departAt, DepartureLabel label,
-            boolean outsideWindow) {
-        return new Departure(leaveAreaAt(route, departAt).toOffsetDateTime(),
+    private Departure departure(TransportRoute route, LodgingLeg lodging, ZonedDateTime departAt,
+            DepartureLabel label, boolean outsideWindow) {
+        return new Departure(leaveAreaAt(route, lodging, departAt).toOffsetDateTime(),
                 departAt.toOffsetDateTime(), departAt.plusMinutes(route.getDurationMin()).toOffsetDateTime(), label,
                 outsideWindow);
     }
 
-    private static RankedOption onDemand(TransportRoute route, ZonedDateTime deadline, Instant landedAt) {
-        ZonedDateTime leaveBy = deadline.minusMinutes(route.getDurationMin());
-        return new RankedOption(option(route, List.of(), leaveBy.toInstant().isBefore(landedAt) ? null : leaveBy), true,
+    private static RankedOption onDemand(TransportRoute route, LodgingLeg lodging, ZonedDateTime deadline,
+            Instant landedAt) {
+        ZonedDateTime leaveBy = deadline.minusMinutes(lodging.durationMin(route));
+        return new RankedOption(option(route, lodging, List.of(), leaveBy.toInstant().isBefore(landedAt) ? null : leaveBy), true,
                 null);
     }
 
-    private static Option option(TransportRoute route, List<Departure> departures, ZonedDateTime leaveBy) {
+    private static Option option(TransportRoute route, LodgingLeg lodging, List<Departure> departures,
+            ZonedDateTime leaveBy) {
         return new Option(route.getId(), route.getMode(), route.getNameKo(), route.getBoardStop(),
-                route.getAlightStop(), route.getDurationMin(), route.getWalkMin(),
+                route.getAlightStop(), lodging.durationMin(route), lodging.walkMin(route), lodging.legMin(route),
                 Fare.of(route.getFareMin(), route.getFareMax(), route.getCurrency()), route.getBoardingTip(),
                 route.is24h(), departures, leaveBy == null ? null : leaveBy.toOffsetDateTime(),
                 route.getDataAsOf(), ArrivalTransferService.SEED_SOURCE, route.getNote());

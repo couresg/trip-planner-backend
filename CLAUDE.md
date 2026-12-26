@@ -36,6 +36,7 @@ com.tripplanner
 ├── common/        # exception(ErrorCode, BusinessException, GlobalExceptionHandler), config, web
 ├── catalog/       # City, Airport, Area — entity / repository / service / controller / dto
 ├── flight/        # FlightNumber(값 객체), FlightClient(+Mock/AeroDataBox), FlightService, FlightCache
+├── lodging/       # 숙소 검색·확정: LodgingSearchClient(+Mock/Google Places), TravelTimeClient(+추정/Google Routes), LodgingService
 ├── trip/          # Trip, TripFlight, TripService, TripController, OwnerTokenService
 ├── transfer/      # TransportRoute, Timetable, ScheduleExpander, ArrivalTransferService, DepartureTransferService
 ├── place/         # Place, PlaceService

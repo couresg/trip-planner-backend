@@ -29,7 +29,7 @@ class ItineraryTimeBoundsTest {
 
     private static ArrivalTransferResponse.Option arrivalOption(TransportMode mode, int durationMin, int walkMin,
             ArrivalTransferResponse.Departure... departures) {
-        return new ArrivalTransferResponse.Option(1L, mode, "노선", null, null, durationMin, walkMin, null, null, false,
+        return new ArrivalTransferResponse.Option(1L, mode, "노선", null, null, durationMin, walkMin, 0, null, null, false,
                 List.of(departures), null, LocalDate.of(2026, 11, 3), "SEED", null);
     }
 
@@ -41,7 +41,7 @@ class ItineraryTimeBoundsTest {
     private static DepartureTransferResponse departure(boolean noTime, OffsetDateTime latestLeaveAt,
             OffsetDateTime... leaveByAt) {
         List<DepartureTransferResponse.Option> options = Arrays.stream(leaveByAt)
-                .map(leaveBy -> new DepartureTransferResponse.Option(1L, TransportMode.TAXI, "택시", null, null, 50, 0,
+                .map(leaveBy -> new DepartureTransferResponse.Option(1L, TransportMode.TAXI, "택시", null, null, 50, 0, 0,
                         null, null, true, List.of(), leaveBy, LocalDate.of(2026, 11, 3), "SEED", null))
                 .toList();
         OffsetDateTime flight = time("2026-11-09T18:00:00+09:00");

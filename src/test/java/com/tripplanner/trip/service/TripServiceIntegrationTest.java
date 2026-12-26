@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tripplanner.common.exception.BusinessException;
 import com.tripplanner.common.exception.ErrorCode;
 import com.tripplanner.support.MySqlContainerConfig;
+import com.tripplanner.transfer.api.ArrivalTransferResponse;
+import com.tripplanner.transfer.service.ArrivalTransferService;
 import com.tripplanner.trip.api.CreateTripRequest;
 import com.tripplanner.trip.api.CreateTripResponse;
 import com.tripplanner.trip.api.ManualOverride;
@@ -43,6 +45,9 @@ class TripServiceIntegrationTest {
 
     @Autowired
     JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    ArrivalTransferService arrivalTransferService;
 
     @Test
     @DisplayName("V2 마이그레이션으로 trip_flight의 출발·도착 공항과 예정 시각 컬럼이 NULL 허용이 된다")
@@ -133,7 +138,7 @@ class TripServiceIntegrationTest {
         assertThat(trips).extracting(TripSummaryResponse::tripId).containsExactly(earlier.tripId(), later.tripId())
                 .doesNotContain(notMine.tripId());
         assertThat(trips.getFirst()).isEqualTo(new TripSummaryResponse(earlier.tripId(),
-                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"),
+                new TripSummaryResponse.CityRef("OSA", "오사카"), new TripSummaryResponse.AreaRef(11L, "난바"), null,
                 START.plusDays(5), START.plusDays(8), "KE723", "KE724"));
     }
 
@@ -157,6 +162,49 @@ class TripServiceIntegrationTest {
     private int countFlights(String tripId) {
         return jdbcTemplate.queryForObject("select count(*) from trip_flight where trip_id = uuid_to_bin(?)",
                 Integer.class, tripId);
+    }
+
+    @Test
+    @DisplayName("숙소(목업 우메다)를 고르면 V4 숙소 컬럼에 저장되고 가장 가까운 우메다가 지역이 되며, 도착일 교통편에 숙소 도보가 더해진다")
+    void createWithLodgingStoresColumnsAndAddsLeg() {
+        CreateTripResponse created = tripService.create(new CreateTripRequest("KE723", "KE724", "OSA", 11L,
+                "mock-osa-umeda", START, END, null));
+
+        Map<String, Object> row = jdbcTemplate.queryForMap("""
+                select area_id, lodging_place_id, lodging_name, lodging_walk_min, lodging_drive_min, lodging_estimated
+                from trip where id = uuid_to_bin(?)""", created.tripId());
+        // 우메다 대표 좌표(34.7025, 135.4959) ↔ 목업 숙소(34.7049, 135.4937) 직선 약 334m
+        // → 도보 334 × 1.3 ÷ 80 = 5.4 → 6분, 차량 334 × 1.4 ÷ 333.3 = 1.4 → 2분 + 3분 = 5분 (목업은 항상 추정)
+        assertThat(row.get("area_id")).isEqualTo(12L);
+        assertThat(row.get("lodging_place_id")).isEqualTo("mock-osa-umeda");
+        assertThat(row.get("lodging_name")).isEqualTo("목업 호텔 우메다");
+        assertThat(row.get("lodging_walk_min")).isEqualTo(6);
+        assertThat(row.get("lodging_drive_min")).isEqualTo(5);
+        assertThat(row.get("lodging_estimated")).isEqualTo(true);
+
+        TripDetailResponse detail = tripService.get(created.tripId(), created.ownerToken());
+        assertThat(detail.area().nameKo()).isEqualTo("우메다");
+        assertThat(detail.lodging()).isEqualTo(new TripDetailResponse.LodgingInfo("목업 호텔 우메다",
+                "일본 오사카부 오사카시 기타구 (목업 주소)", 34.7049, 135.4937, 6, 5, true, false));
+        assertThat(tripService.list(created.ownerToken())).extracting(TripSummaryResponse::lodgingName)
+                .containsExactly("목업 호텔 우메다");
+
+        ArrivalTransferResponse arrival = arrivalTransferService.arrival(created.tripId(), created.ownerToken(), 60,
+                FlightCheckResult.BEFORE_WINDOW);
+        assertThat(arrival.options()).isNotEmpty().allSatisfy(option -> assertThat(option.lodgingLegMin())
+                .isEqualTo(option.mode().isOnDemand() ? 5 : 6));
+    }
+
+    @Test
+    @DisplayName("숙소 없이 만든 여행은 숙소 컬럼이 모두 NULL이고 상세의 lodging도 null이다")
+    void createWithoutLodgingLeavesColumnsNull() {
+        CreateTripResponse created = tripService.create(request("KE723", "KE724", START, null));
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "select lodging_place_id, lodging_walk_min from trip where id = uuid_to_bin(?)", created.tripId());
+        assertThat(row.get("lodging_place_id")).isNull();
+        assertThat(row.get("lodging_walk_min")).isNull();
+        assertThat(tripService.get(created.tripId(), created.ownerToken()).lodging()).isNull();
     }
 
     private static CreateTripRequest request(String outbound, String inbound, LocalDate start,
