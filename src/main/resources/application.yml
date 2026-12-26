@@ -23,7 +23,7 @@ external:
     api-host: ${AERODATABOX_API_HOST:aerodatabox.p.rapidapi.com}
     base-url: https://aerodatabox.p.rapidapi.com
     connect-timeout: 3s
-    read-timeout: 5s
+    read-timeout: 10s
   google:
     # true(기본)면 숙소 검색은 fixture, 소요 시간은 직선거리 추정. 항공편 목업(external.mock)과 따로 끌 수 있다.
     mock: ${GOOGLE_MOCK:${EXTERNAL_MOCK:true}}
